@@ -1,0 +1,39 @@
+groups:
+  - name: lab6-recording
+    rules:
+      - record: job:http_requests:rate1m
+        expr: sum by (job) (rate(http_requests_total[1m]))
+      - record: job:http_errors:ratio_rate1m
+        expr: |
+          sum by (job) (rate(http_requests_total{status=~"5.."}[1m]))
+          /
+          sum by (job) (rate(http_requests_total[1m]))
+      - record: job:http_request_duration_seconds:p95_1m
+        expr: histogram_quantile(0.95, sum by (job, le) (rate(http_request_duration_seconds_bucket[1m])))
+  - name: lab6-alerts
+    rules:
+      - alert: AppDown
+        expr: up{job="lab6-app"} == 0 or absent(up{job="lab6-app"})
+        for: 30s
+        labels:
+          severity: page
+        annotations:
+          summary: "lab6-app: a target is down, or there are no targets at all"
+          runbook_url: "https://github.com/Bekhan9/lab6-observability/blob/main/runbooks/app-down.md"
+      - alert: HighErrorRate
+        expr: job:http_errors:ratio_rate1m > 0.02 and job:http_requests:rate1m > 0.5
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "5xx ratio is {{ $value | humanizePercentage }} (> 2%)"
+          runbook_url: "https://github.com/Bekhan9/lab6-observability/blob/main/runbooks/high-error-rate.md"
+      # TODO 1: HighLatencyP95 is completed below.
+      - alert: HighLatencyP95
+        expr: job:http_request_duration_seconds:p95_1m > 0.5
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "p95 latency is {{ $value | humanizeDuration }} (> 0.5s)"
+          runbook_url: "https://github.com/Bekhan9/lab6-observability/blob/main/runbooks/high-error-rate.md#high-latency"
